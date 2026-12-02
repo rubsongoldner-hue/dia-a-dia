@@ -40,3 +40,12 @@ instalá-lo no iPhone dele pelo Xcode. Fale com ele em português, de forma simp
   (sincronização por um Google Apps Script do próprio usuário) ou Exportar/Importar backup.
 - Ao mudar o `index.html`, rode `bash app-ios/instalar-no-iphone.sh` de novo e ▶ no Xcode.
 - Se for enviar mudanças ao GitHub, `index.html` na raiz é o que o GitHub Pages publica.
+
+## Widget da Tela de Início (opcional, pedido depois)
+Se o usuário pedir um widget: siga `app-ios/widget/LEIA-ME.md` à risca — é a única parte deste
+projeto que precisa mesmo do Xcode (criar um Target novo não dá para automatizar por linha de
+comando com segurança). O `index.html` já manda o resumo do dia para o widget sozinho
+(`scheduleWidget()`, chama `window.Capacitor.Plugins.WidgetBridge.update(...)` quando roda como
+app nativo); não precisa mexer nisso. Os arquivos Swift prontos estão em `app-ios/native-widget-bridge/`
+(a ponte, vai no alvo **App**) e `app-ios/widget/DiaADiaWidget.swift` (o widget em si, vai no alvo
+novo **DiaADiaWidget** que o LEIA-ME manda criar).

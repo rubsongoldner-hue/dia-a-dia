@@ -568,7 +568,7 @@ const STORE = 'diaadia.v1';
 let S;
 let saveOK = true;
 function load() { try { const raw = localStorage.getItem(STORE); if (raw) return JSON.parse(raw); } catch (e) {} return null; }
-function save() { stamp(); write(); scheduleSync(); scheduleLocal(); }
+function save() { stamp(); write(); scheduleSync(); scheduleLocal(); scheduleWidget(); }
 function write() { try { localStorage.setItem(STORE, JSON.stringify(S)); saveOK = true; } catch (e) { saveOK = false; } lastSaved = JSON.parse(JSON.stringify(S)); }
 
 // ---------- sincronização: carimbo de alterações e mescla ----------
@@ -754,6 +754,27 @@ let localTimers = [];
 // ---------- App nativo do iPhone (Capacitor) ----------
 const NATIVE = !!(window.Capacitor && window.Capacitor.isNativePlatform && window.Capacitor.isNativePlatform());
 const plugin = n => (NATIVE && window.Capacitor.Plugins ? window.Capacitor.Plugins[n] : null);
+
+// ---------- Widget da Tela de Início ----------
+// Manda para o app nativo um retrato resumido de hoje: quantas pendências, quantas pedem atenção
+// e as primeiras tarefas. O widget (peça separada, fora do WebView) lê isso e não atualiza sozinho,
+// por isso basta abrir o app de vez em quando para o widget continuar atual.
+function widgetSummary() {
+  const t = today(), d = S.days[t] || { items: [] };
+  const live = d.items.filter(i => !i.moved);
+  const pend = live.filter(i => !i.done);
+  const items = pend.slice()
+    .sort((a, b) => (a.time ? 0 : 1) - (b.time ? 0 : 1) || (a.time && b.time ? a.time.localeCompare(b.time) : 0))
+    .slice(0, 4)
+    .map(i => ({ t: i.t, hot: !!(i.urgent || dueInfo(i)?.lvl === 'crit') }));
+  return JSON.stringify({ updated: new Date().toISOString(), pendingToday: pend.length, totalToday: live.length, attention: attention().length, items });
+}
+let widgetT = 0;
+function scheduleWidget() {
+  if (!NATIVE) return;
+  clearTimeout(widgetT);
+  widgetT = setTimeout(() => { plugin('WidgetBridge')?.update({ json: widgetSummary() }).catch(() => {}); }, 600);
+}
 const notifId = s => { let h = 7; for (const c of String(s)) h = (h * 31 + c.charCodeAt(0)) | 0; return (Math.abs(h) % 2000000000) + 1; };
 let nativeT = 0;
 // No app nativo, os avisos são agendados no próprio iPhone: tocam com o app fechado e sem internet.
@@ -2376,7 +2397,7 @@ setInterval(tick, 60000);
 S = load(); S = S ? normalize(S) : seed();
 const carried = rollover(); ensure(today()); write(); save();
 try { navigator.storage && navigator.storage.persist && navigator.storage.persist(); } catch (e) {}
-applyLayout(); renderTabs(); render(); scheduleLocal();
+applyLayout(); renderTabs(); render(); scheduleLocal(); scheduleWidget();
 scheduleSync(400);
 if (!S.ui.swipeHint) { S.ui.swipeHint = 1; write(); setTimeout(() => toast('Dica: deslize uma tarefa para a direita para concluir, ou para a esquerda para passar para amanhã.'), 900); }
 if (carried) toast(`${carried} pendência${carried === 1 ? '' : 's'} trazida${carried === 1 ? '' : 's'} para hoje`);
