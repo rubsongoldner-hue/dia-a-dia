@@ -2,7 +2,7 @@
   "appId": "com.rubsongoldner.diaadia",
   "appName": "Dia a Dia",
   "webDir": "www",
-  "backgroundColor": "#101211",
+  "backgroundColor": "#0B0C10",
   "ios": {
     "contentInset": "never",
     "scheme": "Dia a Dia",
