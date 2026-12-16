@@ -1118,10 +1118,9 @@ function listBlock(items, emptyMsg, scope) {
   const rest = items.filter(i => i.done || i.moved);
   const open = !!S.ui['done:' + scopeKey];
   return `<div class="card">
-    <ul class="items" id="pend-${scope}">${pend.map(i => itemRow(i)).join('')}</ul>${pend.length ? '' : `<div class="empty" id="empty-${scope}">${emptyMsg}</div>`}
+    <ul class="items" id="pend-${scope}">${pend.map(i => itemRow(i)).join('')}</ul>${pend.length || !emptyMsg ? '' : `<div class="empty" id="empty-${scope}">${emptyMsg}</div>`}
     <form class="add" data-scope="${scope}" autocomplete="off"><span class="plus">${I.plus}</span>
-      <input id="add-${scope}" placeholder="${scope === 'day' ? 'Adicionar tarefa' : 'Adicionar à lista'}" enterkeyhint="enter" aria-label="Nova tarefa">
-      <button type="button" class="mic" data-act="voice" data-scope="${scope}" aria-label="Ditar tarefas">${I.mic}</button></form>
+      <input id="add-${scope}" placeholder="${scope === 'day' ? 'Adicionar tarefa' : 'Adicionar à lista'}" enterkeyhint="enter" aria-label="Nova tarefa"></form>
     ${rest.length ? `<div class="done-wrap"><button class="done-toggle" data-act="done-toggle" data-k="${scopeKey}" aria-expanded="${open}">${I.right}${rest.filter(i => i.done).length} concluída${rest.filter(i => i.done).length === 1 ? '' : 's'}${rest.some(i => i.moved && !i.done) ? ` · ${rest.filter(i => i.moved && !i.done).length} levada${rest.filter(i => i.moved && !i.done).length === 1 ? '' : 's'} adiante` : ''}</button>
       ${open ? `<ul class="items">${rest.map(i => itemRow(i)).join('')}</ul>` : ''}</div>` : ''}
   </div>`;
@@ -1134,7 +1133,7 @@ function renderHoje() {
   const live = d.items.filter(i => !i.moved);
   const dn = live.filter(i => i.done).length;
   const dt = parse(viewDate);
-  const rel = viewDate === t ? 'Hoje' : viewDate === addDays(t, 1) ? 'Amanhã' : viewDate === addDays(t, -1) ? 'Ontem' : '';
+  const rel = viewDate === t ? '' : viewDate === addDays(t, 1) ? 'Amanhã' : viewDate === addDays(t, -1) ? 'Ontem' : '';
   const year = dt.getFullYear() !== new Date().getFullYear() ? ` <em>${dt.getFullYear()}</em>` : '';
   // semana (domingo a sábado) que contém o dia em vista
   const start = addDays(viewDate, -dt.getDay());
@@ -1145,13 +1144,11 @@ function renderHoje() {
       <span class="wd">${WD1[n]}</span><span class="dn">${dd.getDate()}</span>
       <span class="bar${st ? '' : ' none'}"><i style="width:${st ? Math.round(st.pct * 100) : 0}%"></i></span></button>`;
   }
-  const empty = viewDate < t ? '<p class="big">Dia sem registros</p><p>Nada foi anotado neste dia.</p>'
-    : '<p class="big">Dia livre</p><p>Escreva abaixo a primeira tarefa.</p>';
+  const empty = '';
   return `<header class="dayhead">
       <div><div class="eyebrow">${rel ? `<span class="rel">${rel}</span><span>·</span>` : ''}<span>${WD[dt.getDay()]}</span>
         ${viewDate !== t ? `<button class="back-today" data-act="go" data-k="${t}">Voltar para hoje</button>` : ''}</div>
       <h1 class="date">${dt.getDate()} de ${MON[dt.getMonth()]}${year}</h1></div>
-      ${ring(dn, live.length)}
     </header>
     <div class="week">
       <button class="wk-nav" data-act="shift" data-n="-7" aria-label="Semana anterior">${I.left}</button>
@@ -1500,8 +1497,7 @@ function renderMercado() {
   const groups = SHOP_CATS.map(c => [c, pend.filter(i => (i.cat || 'Outros') === c)]).filter(g => g[1].length);
   const freq = S.shop.filter(i => i.arch).sort((a, b) => (b.n || 0) - (a.n || 0)).slice(0, 14);
   return `<form class="card add shop-add" data-scope="shop" autocomplete="off"><span class="plus">${I.plus}</span>
-      <input id="add-shop" placeholder="Ex.: 2 kg arroz, leite, 6 bananas" enterkeyhint="done" aria-label="Adicionar item">
-      <button type="button" class="mic" data-act="voice" data-scope="shop" aria-label="Ditar itens">${I.mic}</button></form>
+      <input id="add-shop" placeholder="Ex.: 2 kg arroz, leite, 6 bananas" enterkeyhint="done" aria-label="Adicionar item"></form>
     ${freq.length ? `<div class="chips chips-top">${freq.map(i => `<button data-act="shop-re" data-id="${i.id}">${I.plus}${esc(i.t)}</button>`).join('')}</div>` : ''}
     <div class="sec-head"><div><h2>Lista</h2><p>${pend.length ? `${pend.length} ite${pend.length === 1 ? 'm' : 'ns'} para comprar` : 'Nada para comprar.'}</p></div>
       ${pend.length ? '<button class="btn" data-act="copy-shop">Copiar lista</button>' : ''}</div>
@@ -2393,6 +2389,53 @@ window.addEventListener('online', () => scheduleSync(300));
 setInterval(() => { if (!document.hidden) sync(); }, 60000);
 setInterval(tick, 60000);
 
+// Pacote de importação opcional (importar.json ao lado do index.html, só no app do aparelho).
+// Cada pacote tem um id e é aplicado uma única vez; listas e itens repetidos não são duplicados.
+async function importPack() {
+  let x;
+  try { const r = await fetch('importar.json', { cache: 'no-store' }); if (!r.ok) return; x = await r.json(); } catch (e) { return; }
+  for (const p of [].concat(x)) applyPack(p);
+}
+function applyPack(x) {
+  S.imported ||= [];
+  if (!x || !x.id || S.imported.includes(x.id)) return;
+  snap();
+  let n = 0;
+  // remoções (para desfazer um pacote anterior)
+  if (x.removeLists) S.lists = S.lists.filter(l => !x.removeLists.includes(l.name));
+  if (x.removeShop) S.shop = S.shop.filter(i => !x.removeShop.some(t => norm(t) === norm(i.t)));
+  if (x.clearPlans) S.plans = [];
+  if (x.clearDiet) S.diet = { goals: { water: (S.diet.goals || {}).water || 8 }, meals: [] };
+  for (const k in x.days || {}) {
+    const d = dayRec(k);
+    for (const i of x.days[k]) {
+      if (d.items.some(y => y.t === i.t)) continue;
+      d.items.push({ id: uid(), t: i.t, done: !!i.done, ...(i.from ? { from: i.from } : {}) }); n++;
+    }
+  }
+  for (const l of x.lists || []) {
+    let t = S.lists.find(y => y.name.toLowerCase() === l.name.toLowerCase());
+    if (!t) { t = { id: uid(), name: l.name, color: l.color || 'green', items: [] }; S.lists.push(t); }
+    for (const i of l.items || []) {
+      if (t.items.some(y => y.t === i.t)) continue;
+      t.items.push({ id: uid(), t: i.t, done: !!i.done, ...(i.notes ? { notes: i.notes } : {}) }); n++;
+    }
+  }
+  for (const p of x.plans || []) if (!S.plans.some(y => y.name === p.name)) S.plans.push({ id: uid(), name: p.name, ex: p.ex });
+  for (const s of x.shop || []) {
+    if (S.shop.some(y => norm(y.t) === norm(s))) continue;
+    S.shop.push({ id: uid(), t: s, qty: '', cat: catOf(s), done: false, arch: false, n: 0 });
+  }
+  if (x.diet) S.diet = { ...S.diet, goals: { ...S.diet.goals, ...x.diet.goals }, meals: x.diet.meals };
+  // conexão com o Drive (código "URL#chave" de outro aparelho); junta os dados deste aparelho com os do Drive
+  const cm = !cfg.url && typeof x.conn === 'string' && x.conn.match(/^(https:\/\/script\.google(?:usercontent)?\.com\/[^\s#]+)#([0-9a-f]{24})$/);
+  if (cm) { cfg.url = cm[1]; cfg.key = cm[2]; saveCfg(); }
+  S.imported.push(x.id);
+  save(); render();
+  if (cm) scheduleSync(300);
+  toast(x.msg || `${n} tarefa${n === 1 ? '' : 's'} importada${n === 1 ? '' : 's'}`, true);
+}
+
 // ---------- início ----------
 S = load(); S = S ? normalize(S) : seed();
 const carried = rollover(); ensure(today()); write(); save();
@@ -2401,6 +2444,7 @@ applyLayout(); renderTabs(); render(); scheduleLocal(); scheduleWidget();
 scheduleSync(400);
 if (!S.ui.swipeHint) { S.ui.swipeHint = 1; write(); setTimeout(() => toast('Dica: deslize uma tarefa para a direita para concluir, ou para a esquerda para passar para amanhã.'), 900); }
 if (carried) toast(`${carried} pendência${carried === 1 ? '' : 's'} trazida${carried === 1 ? '' : 's'} para hoje`);
+setTimeout(importPack, 1500);
 })();
 </script>
 
